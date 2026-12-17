@@ -118,10 +118,12 @@ fun StudioScreen(
     onSelectLanguage: (ScriptLanguage) -> Unit,
     onTransformScript: (ScriptTransformMode) -> Unit,
     onSelectPreset: (com.example.data.StudioVoicePreset) -> Unit,
+    onAuditionPreset: (com.example.data.StudioVoicePreset, Boolean) -> Unit,
     onSelectWeight: (VocalWeight) -> Unit,
     onSpeedChange: (Float) -> Unit,
     onPitchChange: (Float) -> Unit,
     onSelectEngine: (SynthesisEngine) -> Unit,
+    onSaveEndpointConfig: (String, String) -> Unit,
     onOpenVoiceLibrary: () -> Unit,
     onOpenFontSettings: () -> Unit,
     onGenerateDubbing: () -> Unit,
@@ -433,7 +435,7 @@ fun StudioScreen(
                             label = { Text("输入维吾尔语 (ئۇيغۇرچە) 或汉语配音文本") },
                             placeholder = {
                                 Text(
-                                    text = "ئەسسالامۇ ئەلەيكۇم… 或输入中文解说词、直接导入 .srt / .vtt / .txt 文件",
+                                    text = "ياخشىمۇسىز… 或输入中文解说词、直接导入 .srt / .vtt / .txt 文件",
                                     style = TextStyle(
                                         fontFamily = uyghurFontFamily(uiState.selectedFont),
                                         textDirection = TextDirection.ContentOrRtl,
@@ -533,6 +535,16 @@ fun StudioScreen(
                         ) {
                             items(VoiceCatalog.studioPresets, key = { it.id }) { preset ->
                                 val isSelected = preset.id == uiState.selectedPreset.id
+                                val presetLangCode = if (uiState.selectedLanguage == ScriptLanguage.CHINESE) {
+                                    ScriptLanguage.CHINESE.code
+                                } else {
+                                    ScriptLanguage.UYGHUR.code
+                                }
+                                val presetAuditionKey = "preset_${preset.id}_${preset.defaultWeight.name}_${presetLangCode}_${uiState.selectedEngine.name}"
+                                val isLoadingAudition = uiState.auditioningKey == presetAuditionKey
+                                val isPlayingThisAudition = playbackState.isPlaying &&
+                                    playbackState.activeFilePath?.endsWith("$presetAuditionKey.wav") == true
+
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
                                     color = if (isSelected) {
@@ -547,7 +559,7 @@ fun StudioScreen(
                                         )
                                     } else null,
                                     modifier = Modifier
-                                        .width(196.dp)
+                                        .width(214.dp)
                                         .clickable { onSelectPreset(preset) }
                                         .testTag("voice_preset_${preset.id}"),
                                 ) {
@@ -555,18 +567,48 @@ fun StudioScreen(
                                         modifier = Modifier.padding(12.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        Text(
-                                            text = preset.displayName,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isSelected) {
-                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                text = preset.displayName,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isSelected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            IconButton(
+                                                onClick = { onAuditionPreset(preset, false) },
+                                                enabled = uiState.auditioningKey == null,
+                                                modifier = Modifier.testTag("audition_preset_${preset.id}"),
+                                            ) {
+                                                if (isLoadingAudition) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(18.dp),
+                                                        strokeWidth = 2.dp,
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = if (isPlayingThisAudition) {
+                                                            Icons.Default.Pause
+                                                        } else {
+                                                            Icons.AutoMirrored.Filled.VolumeUp
+                                                        },
+                                                        contentDescription = "试听 ${preset.displayName}",
+                                                        tint = MaterialTheme.colorScheme.secondary,
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
                                         Text(
                                             text = preset.uyghurTitle,
                                             style = TextStyle(
@@ -720,14 +762,136 @@ fun StudioScreen(
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+
+                            AnimatedVisibility(visible = uiState.selectedEngine == SynthesisEngine.OPEN_SOURCE_ENDPOINT) {
+                                var urlDraft by remember(uiState.customEndpointUrl) {
+                                    mutableStateOf(uiState.customEndpointUrl)
+                                }
+                                var tokenDraft by remember(uiState.customEndpointToken) {
+                                    mutableStateOf(uiState.customEndpointToken)
+                                }
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 6.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = "开源推理端点设置",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            VoiceCatalog.openSourceModels.take(4).forEach { model ->
+                                                AssistChip(
+                                                    onClick = { urlDraft = model.inferenceHintUrl },
+                                                    label = { Text(model.name.substringBefore(" (")) },
+                                                )
+                                            }
+                                        }
+                                        OutlinedTextField(
+                                            value = urlDraft,
+                                            onValueChange = { urlDraft = it },
+                                            label = { Text("推理 API URL") },
+                                            placeholder = { Text("https://router.huggingface.co/hf-inference/models/facebook/mms-tts-uig-script_arabic") },
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("studio_endpoint_url_input"),
+                                        )
+                                        OutlinedTextField(
+                                            value = tokenDraft,
+                                            onValueChange = { tokenDraft = it },
+                                            label = { Text("Bearer Token（可选）") },
+                                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                            singleLine = true,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("studio_endpoint_token_input"),
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            TextButton(
+                                                onClick = { onSelectEngine(SynthesisEngine.GEMINI_NEURAL) },
+                                                modifier = Modifier.testTag("switch_back_gemini_button"),
+                                            ) {
+                                                Text("切回 AI 神经配音")
+                                            }
+                                            Spacer(Modifier.weight(1f))
+                                            Button(
+                                                onClick = { onSaveEndpointConfig(urlDraft, tokenDraft) },
+                                                modifier = Modifier.testTag("studio_save_endpoint_button"),
+                                            ) {
+                                                Text("保存接口")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // 5. Primary Generate Dubbing Action
+            // 5. Audition & Primary Generate Dubbing Action
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val activeLangCode = if (uiState.selectedLanguage == ScriptLanguage.CHINESE) {
+                    ScriptLanguage.CHINESE.code
+                } else {
+                    ScriptLanguage.UYGHUR.code
+                }
+                val currentAuditionKey = "preset_${uiState.selectedPreset.id}_${uiState.selectedVocalWeight.name}_${activeLangCode}_${uiState.selectedEngine.name}"
+                val isCurrentAuditionLoading = uiState.auditioningKey == currentAuditionKey
+                val isCurrentAuditionPlaying = playbackState.isPlaying &&
+                    playbackState.activeFilePath?.endsWith("$currentAuditionKey.wav") == true
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = { onAuditionPreset(uiState.selectedPreset, true) },
+                        enabled = !uiState.isGenerating && uiState.auditioningKey == null,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .height(56.dp)
+                            .testTag("audition_current_button"),
+                    ) {
+                        if (isCurrentAuditionLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (isCurrentAuditionPlaying) {
+                                    Icons.Default.Pause
+                                } else {
+                                    Icons.AutoMirrored.Filled.VolumeUp
+                                },
+                                contentDescription = "试听当前音色",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (isCurrentAuditionPlaying) "暂停试听" else "试听音色",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+
                     Button(
                         onClick = onGenerateDubbing,
                         enabled = !uiState.isGenerating,
@@ -737,7 +901,7 @@ fun StudioScreen(
                             contentColor = MaterialTheme.colorScheme.onSecondary,
                         ),
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .height(56.dp)
                             .testTag("generate_dubbing_button"),
                     ) {
@@ -747,22 +911,24 @@ fun StudioScreen(
                                 strokeWidth = 2.5.dp,
                                 color = MaterialTheme.colorScheme.onSecondary,
                             )
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.width(10.dp))
                             Text(
                                 text = uiState.generationProgressText.ifBlank { "正在合成音频…" },
                                 style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Default.GraphicEq,
                                 contentDescription = null,
                             )
-                            Spacer(Modifier.width(10.dp))
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = if (uiState.subtitleCues.isNotEmpty()) {
-                                    "生成字幕配音音频 (${uiState.subtitleCues.size} 条)"
+                                    "生成配音 (${uiState.subtitleCues.size} 条)"
                                 } else {
-                                    "生成配音音频 (24kHz WAV)"
+                                    "生成配音音频"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                             )
@@ -850,7 +1016,7 @@ private fun StudioHeroHeader(
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "سادا ئاۋاز · Sada 丝路配音",
+                    text = "ئۇيغۇرچە ئاۋاز · 丝路维汉配音",
                     style = TextStyle(
                         fontFamily = NotoSansScFontFamily,
                         fontWeight = FontWeight.Bold,

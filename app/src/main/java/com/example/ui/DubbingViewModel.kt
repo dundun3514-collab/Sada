@@ -1,9 +1,13 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -73,6 +77,8 @@ data class DubbingUiState(
     val latestWaveform: List<Float> = emptyList(),
     val savedRecords: List<DubbingRecord> = emptyList(),
     val activeOpenSourceModelId: String? = null,
+    val auditioningKey: String? = null,
+    val activeAuditionFilePath: String? = null,
 )
 
 class DubbingViewModel(application: Application) : AndroidViewModel(application) {
@@ -161,17 +167,19 @@ class DubbingViewModel(application: Application) : AndroidViewModel(application)
 
     fun applyOpenSourceModel(model: OpenSourceVoiceModel, useCustomEndpoint: Boolean = false) {
         val mappedPreset = VoiceCatalog.presetById(model.mappedStudioPresetId)
+        val updatedUrl = if (useCustomEndpoint && _uiState.value.customEndpointUrl.isBlank()) {
+            prefs.edit().putString(KEY_ENDPOINT_URL, model.inferenceHintUrl).apply()
+            model.inferenceHintUrl
+        } else {
+            _uiState.value.customEndpointUrl
+        }
         _uiState.update {
             it.copy(
                 selectedPreset = mappedPreset,
                 selectedVocalWeight = model.recommendedWeight,
                 activeOpenSourceModelId = model.id,
                 selectedEngine = if (useCustomEndpoint) SynthesisEngine.OPEN_SOURCE_ENDPOINT else it.selectedEngine,
-                customEndpointUrl = if (useCustomEndpoint && it.customEndpointUrl.isBlank()) {
-                    model.inferenceHintUrl
-                } else {
-                    it.customEndpointUrl
-                },
+                customEndpointUrl = updatedUrl,
                 statusMessage = "已应用「${model.name}」的音色与音重配置",
                 errorMessage = null,
             )
@@ -222,9 +230,14 @@ class DubbingViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(errorMessage = null, statusMessage = null) }
     }
 
+    private fun isValidHttpUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        return (trimmed.startsWith("http://") || trimmed.startsWith("https://")) && trimmed.length > 10
+    }
+
     fun loadSampleScript(isUyghur: Boolean) {
         val sample = if (isUyghur) {
-            "ئەسسالامۇ ئەلەيكۇم، يىپەك يولى ئاۋاز ستۇدىيىسىگە خۇش كەپسىز.\nبۈگۈن بىز ئوچۇق مەنبەلىك ئۇيغۇرچە ئاۋاز ئامبىرى ئارقىلىق يۇقىرى سۈپەتلىك ئاۋازلىق ئەسەر يارىتىمىز."
+            "ياخشىمۇسىز، ئۇيغۇرچە ئاۋاز ئۆيىگە خۇش كەپسىز.\nبۈگۈن بىز ئوچۇق ئۇيغۇرچە ئاۋاز توپلىمى بىلەن ياڭراق ھەم سۈزۈك ئاۋازلىق ئەسەر ياسايمىز."
         } else {
             "欢迎来到丝路声境配音工作室。\n在这里，你可以结合开源维吾尔语音色参数与 AI 神经配音，一键生成清晰饱满的维汉双语音频。"
         }
@@ -312,6 +325,14 @@ class DubbingViewModel(application: Application) : AndroidViewModel(application)
         val rawScript = state.scriptText.trim()
         if (rawScript.isEmpty()) {
             _uiState.update { it.copy(errorMessage = "请输入维吾尔语/汉语文本，或先导入 SRT/TXT 字幕文件") }
+            return
+        }
+        if (state.selectedEngine == SynthesisEngine.OPEN_SOURCE_ENDPOINT && !isValidHttpUrl(state.customEndpointUrl)) {
+            _uiState.update {
+                it.copy(
+                    errorMessage = "当前已选「开源推理接口」，请先在下方填写有效的 HTTP/HTTPS 推理地址并保存，或切回「AI 神经配音」"
+                )
+            }
             return
         }
 
@@ -528,6 +549,205 @@ class DubbingViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun auditionStudioPreset(preset: StudioVoicePreset, useCurrentWeight: Boolean = false) {
+        val state = _uiState.value
+        val weight = if (useCurrentWeight) state.selectedVocalWeight else preset.defaultWeight
+        val useChinese = state.selectedLanguage == ScriptLanguage.CHINESE
+        val sampleText = if (useChinese) {
+            "你好，欢迎使用丝路配音，这是${preset.displayName}的试听音色。"
+        } else {
+            "ياخشىمۇسىز، بۇ ${preset.uyghurTitle} نىڭ سىناق ئاۋازى."
+        }
+        val lang = if (useChinese) ScriptLanguage.CHINESE else ScriptLanguage.UYGHUR
+        val cacheKey = "preset_${preset.id}_${weight.name}_${lang.code}_${state.selectedEngine.name}"
+        auditionSample(
+            auditionKey = cacheKey,
+            voiceName = preset.geminiVoiceName,
+            vocalWeight = weight,
+            sampleText = sampleText,
+            language = lang,
+            label = preset.displayName,
+        )
+    }
+
+    fun auditionOpenSourceModel(model: OpenSourceVoiceModel) {
+        val mapped = VoiceCatalog.presetById(model.mappedStudioPresetId)
+        val state = _uiState.value
+        val cacheKey = "os_${model.id}_${model.recommendedWeight.name}_${state.selectedEngine.name}"
+        auditionSample(
+            auditionKey = cacheKey,
+            voiceName = mapped.geminiVoiceName,
+            vocalWeight = model.recommendedWeight,
+            sampleText = model.sampleTextUg,
+            language = ScriptLanguage.UYGHUR,
+            label = model.name,
+        )
+    }
+
+    private fun auditionSample(
+        auditionKey: String,
+        voiceName: String,
+        vocalWeight: VocalWeight,
+        sampleText: String,
+        language: ScriptLanguage,
+        label: String,
+    ) {
+        val context = getApplication<Application>()
+        val auditionsDir = File(context.cacheDir, "auditions").apply { mkdirs() }
+        val cachedFile = File(auditionsDir, "$auditionKey.wav")
+
+        if (playbackState.value.activeFilePath == cachedFile.absolutePath) {
+            audioPlayer.togglePlay(cachedFile.absolutePath)
+            return
+        }
+
+        if (cachedFile.exists() && cachedFile.length() > 44L) {
+            _uiState.update {
+                it.copy(
+                    activeAuditionFilePath = cachedFile.absolutePath,
+                    statusMessage = "正在试听「$label」",
+                    errorMessage = null,
+                )
+            }
+            audioPlayer.playFile(cachedFile.absolutePath)
+            return
+        }
+
+        val currentState = _uiState.value
+        if (currentState.selectedEngine == SynthesisEngine.OPEN_SOURCE_ENDPOINT &&
+            !isValidHttpUrl(currentState.customEndpointUrl)
+        ) {
+            _uiState.update {
+                it.copy(
+                    errorMessage = "试听「开源推理接口」前，请先填写有效的推理 URL 并保存，或切回「AI 神经配音」"
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    auditioningKey = auditionKey,
+                    errorMessage = null,
+                    statusMessage = "正在生成「$label」试听样音…",
+                )
+            }
+            try {
+                val state = _uiState.value
+                val rawPcm = when (state.selectedEngine) {
+                    SynthesisEngine.GEMINI_NEURAL -> {
+                        val payload = geminiService.synthesizeSpeech(
+                            text = sampleText,
+                            voiceName = voiceName,
+                            vocalWeight = vocalWeight,
+                            language = language,
+                            speedRatio = state.speechSpeed,
+                            pitchRatio = state.pitchFactor,
+                        )
+                        withContext(Dispatchers.Default) {
+                            AudioProcessor.decodeAudioBytes(payload.bytes, payload.mimeType)
+                        }
+                    }
+                    SynthesisEngine.ANDROID_OFFLINE_TTS -> {
+                        val wavBytes = offlineTts.synthesizeToWavBytes(
+                            text = sampleText,
+                            language = language,
+                            speechRate = state.speechSpeed,
+                            pitch = state.pitchFactor,
+                        )
+                        withContext(Dispatchers.Default) {
+                            AudioProcessor.decodeAudioBytes(wavBytes, "audio/wav")
+                        }
+                    }
+                    SynthesisEngine.OPEN_SOURCE_ENDPOINT -> {
+                        val (bytes, mime) = endpointClient.synthesizeViaEndpoint(
+                            endpointUrl = state.customEndpointUrl,
+                            text = sampleText,
+                            bearerToken = state.customEndpointToken,
+                        )
+                        withContext(Dispatchers.Default) {
+                            AudioProcessor.decodeAudioBytes(bytes, mime)
+                        }
+                    }
+                }
+                val shaped = withContext(Dispatchers.Default) {
+                    AudioProcessor.applyVocalWeightDsp(rawPcm, vocalWeight, state.pitchFactor)
+                }
+                withContext(Dispatchers.IO) {
+                    AudioProcessor.writeWavFile(shaped, cachedFile)
+                }
+                _uiState.update {
+                    it.copy(
+                        auditioningKey = null,
+                        activeAuditionFilePath = cachedFile.absolutePath,
+                        statusMessage = "正在试听「$label」",
+                    )
+                }
+                audioPlayer.playFile(cachedFile.absolutePath)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Audition failed", e)
+                _uiState.update {
+                    it.copy(
+                        auditioningKey = null,
+                        errorMessage = "试听失败：${e.localizedMessage ?: "请检查网络或切换引擎"}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun exportWavToDeviceMusic(record: DubbingRecord) {
+        viewModelScope.launch {
+            try {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    _uiState.update {
+                        it.copy(errorMessage = "当前系统版本请使用下方「自选文件夹另存为 WAV」导出")
+                    }
+                    return@launch
+                }
+                val context = getApplication<Application>()
+                val src = File(record.filePath)
+                if (!src.exists()) throw IllegalStateException("音频文件不存在")
+
+                val safeName = record.title
+                    .replace(Regex("""[^\w\u4e00-\u9fa5\u0600-\u06FF_-]"""), "_")
+                    .ifBlank { "sada_dub" }
+                val fileName = "${safeName}_${System.currentTimeMillis() % 10000}.wav"
+
+                withContext(Dispatchers.IO) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
+                        put(MediaStore.Audio.Media.MIME_TYPE, "audio/wav")
+                        put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/SadaDub")
+                        put(MediaStore.Audio.Media.IS_PENDING, 1)
+                    }
+                    val resolver = context.contentResolver
+                    val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("无法创建系统媒体导出路径")
+
+                    resolver.openOutputStream(uri)?.use { out ->
+                        src.inputStream().use { input -> input.copyTo(out) }
+                    } ?: throw IllegalStateException("无法写入音频流")
+
+                    values.clear()
+                    values.put(MediaStore.Audio.Media.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                }
+                _uiState.update {
+                    it.copy(statusMessage = "已导出至手机「音乐/SadaDub/$fileName」")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "MediaStore export failed", e)
+                _uiState.update { it.copy(errorMessage = "导出到音乐目录失败：${e.localizedMessage}") }
+            }
+        }
+    }
+
     fun exportWavToUri(sourceFilePath: String, destUri: Uri) {
         viewModelScope.launch {
             try {
@@ -539,11 +759,47 @@ class DubbingViewModel(application: Application) : AndroidViewModel(application)
                         src.inputStream().use { input -> input.copyTo(out) }
                     } ?: throw IllegalStateException("无法写入目标路径")
                 }
-                _uiState.update { it.copy(statusMessage = "WAV 音频已成功导出") }
+                _uiState.update { it.copy(statusMessage = "WAV 音频已成功导出至所选位置") }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(errorMessage = "导出失败：${e.localizedMessage}") }
+            }
+        }
+    }
+
+    fun exportSrtToUri(destUri: Uri) {
+        viewModelScope.launch {
+            try {
+                val state = _uiState.value
+                val srtContent = if (state.subtitleCues.isNotEmpty()) {
+                    state.subtitleCues.joinToString("\n\n") { cue ->
+                        "${cue.index}\n${cue.formattedRange()}\n${cue.text}"
+                    }
+                } else {
+                    val lines = state.scriptText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                    if (lines.isEmpty()) throw IllegalStateException("当前没有可导出的文本或字幕")
+                    var cursorMs = 0L
+                    lines.mapIndexed { idx, line ->
+                        val durMs = (line.length * 220L).coerceIn(1800L, 6500L)
+                        val start = SubtitleCue.formatTime(cursorMs)
+                        val end = SubtitleCue.formatTime(cursorMs + durMs)
+                        cursorMs += durMs + 250L
+                        "${idx + 1}\n$start --> $end\n$line"
+                    }.joinToString("\n\n")
+                }
+
+                val context = getApplication<Application>()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(destUri)?.use { out ->
+                        out.write(srtContent.toByteArray(Charsets.UTF_8))
+                    } ?: throw IllegalStateException("无法写入字幕文件")
+                }
+                _uiState.update { it.copy(statusMessage = "SRT 字幕文件已导出") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = "字幕导出失败：${e.localizedMessage}") }
             }
         }
     }

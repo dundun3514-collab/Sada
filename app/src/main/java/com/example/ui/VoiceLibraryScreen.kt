@@ -20,17 +20,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Hub
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,7 +55,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.audio.PlaybackState
 import com.example.data.OpenSourceVoiceModel
+import com.example.data.SynthesisEngine
 import com.example.data.UyghurFontChoice
 import com.example.data.VocalWeight
 import com.example.data.VoiceCatalog
@@ -60,11 +66,18 @@ import com.example.ui.theme.uyghurFontFamily
 @Composable
 fun VoiceLibraryScreen(
     selectedFont: UyghurFontChoice,
+    selectedEngine: SynthesisEngine,
     activeOpenSourceModelId: String?,
+    auditioningKey: String?,
+    playbackState: PlaybackState,
+    statusMessage: String?,
+    errorMessage: String?,
     customEndpointUrl: String,
     customEndpointToken: String,
+    onAuditionModel: (OpenSourceVoiceModel) -> Unit,
     onApplyModelToStudio: (OpenSourceVoiceModel, Boolean) -> Unit,
     onSaveEndpointConfig: (String, String) -> Unit,
+    onDismissBanner: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -96,10 +109,49 @@ fun VoiceLibraryScreen(
                         style = MaterialTheme.typography.headlineMedium,
                     )
                     Text(
-                        text = "汇总 Hugging Face 与 GitHub 免费开源的维吾尔语 TTS 模型、音色特征、音重（Vocal Weight）与基频范围，可一键套用到配音工作台。",
+                        text = "汇总 Hugging Face 与 GitHub 免费开源的维吾尔语 TTS 模型、音色特征、音重（Vocal Weight）与基频范围，支持直接试听或一键套用到配音工作台。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+
+            if (errorMessage != null || statusMessage != null) {
+                item {
+                    val isError = errorMessage != null
+                    val message = errorMessage ?: statusMessage.orEmpty()
+                    Surface(
+                        color = if (isError) {
+                            MaterialTheme.colorScheme.errorContainer
+                        } else {
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (isError) {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = onDismissBanner) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "关闭提示",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -203,10 +255,19 @@ fun VoiceLibraryScreen(
 
             items(filteredModels, key = { it.id }) { model ->
                 val isApplied = activeOpenSourceModelId == model.id
+                val modelKey = "os_${model.id}_${model.recommendedWeight.name}_${selectedEngine.name}"
+                val isAuditioning = auditioningKey == modelKey
+                val isPlayingThis = playbackState.isPlaying &&
+                    playbackState.activeFilePath?.endsWith("$modelKey.wav") == true
+
                 OpenSourceVoiceCard(
                     model = model,
                     selectedFont = selectedFont,
                     isApplied = isApplied,
+                    isAuditioning = isAuditioning,
+                    isPlaying = isPlayingThis,
+                    auditionDisabled = auditioningKey != null && !isAuditioning,
+                    onAudition = { onAuditionModel(model) },
                     onApplyStudio = { onApplyModelToStudio(model, false) },
                     onUseEndpoint = { onApplyModelToStudio(model, true) },
                     onOpenSourceUrl = {
@@ -227,6 +288,10 @@ private fun OpenSourceVoiceCard(
     model: OpenSourceVoiceModel,
     selectedFont: UyghurFontChoice,
     isApplied: Boolean,
+    isAuditioning: Boolean,
+    isPlaying: Boolean,
+    auditionDisabled: Boolean,
+    onAudition: () -> Unit,
     onApplyStudio: () -> Unit,
     onUseEndpoint: () -> Unit,
     onOpenSourceUrl: () -> Unit,
@@ -274,7 +339,6 @@ private fun OpenSourceVoiceCard(
                 }
             }
 
-            // Metadata Badges
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -295,7 +359,6 @@ private fun OpenSourceVoiceCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            // Detailed Timbre & Vocal Weight Breakdown
             DetailRow(title = "说话人角色", content = model.genderAndRole)
             DetailRow(title = "音色特征", content = model.timbreDetail)
             DetailRow(
@@ -304,7 +367,7 @@ private fun OpenSourceVoiceCard(
             )
             DetailRow(title = "语料来源", content = model.datasetSummary)
 
-            // Uyghur Sample Script Preview in chosen font
+            // Pure Uyghur Sample Script Preview
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                 shape = RoundedCornerShape(14.dp),
@@ -326,6 +389,27 @@ private fun OpenSourceVoiceCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                OutlinedButton(
+                    onClick = onAudition,
+                    enabled = !auditionDisabled && !isAuditioning,
+                    modifier = Modifier.testTag("audition_model_${model.id}"),
+                ) {
+                    if (isAuditioning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isPlaying) "暂停" else "试听")
+                }
+
                 Button(
                     onClick = onApplyStudio,
                     modifier = Modifier
@@ -338,7 +422,7 @@ private fun OpenSourceVoiceCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(if (isApplied) "已套用至配音台" else "套用音色与音重")
+                    Text(if (isApplied) "已套用" else "套用音色")
                 }
 
                 OutlinedButton(
@@ -347,11 +431,9 @@ private fun OpenSourceVoiceCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Hub,
-                        contentDescription = null,
+                        contentDescription = "设为自定义开源端点",
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text("设为端点")
                 }
 
                 OutlinedButton(

@@ -3,7 +3,7 @@
     <string name="nav_studio">配音台</string>
     <string name="nav_voices">开源音色</string>
     <string name="nav_library">作品与字库</string>
-    <string name="studio_subtitle">سادا ئاۋاز · 维吾尔语与汉语配音工作室</string>
+    <string name="studio_subtitle">ئۇيغۇرچە ئاۋاز · 维吾尔语与汉语配音工作室</string>
     <string name="import_file_label">导入字幕 / TXT</string>
     <string name="generate_dub_cta">生成配音音频</string>
     <string name="export_wav_label">导出 WAV</string>

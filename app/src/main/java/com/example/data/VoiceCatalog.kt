@@ -75,17 +75,17 @@ enum class UyghurFontChoice(
     NOTO_NASKH_ARABIC(
         displayName = "Noto Naskh Arabic",
         subtitle = "现代清晰纳斯赫 · 屏幕精排首选",
-        sampleUyghur = "ئەسسالامۇ ئەلەيكۇم، يىپەك يولى ئاۋاز ستۇدىيىسىگە خۇش كەپسىز.",
+        sampleUyghur = "ياخشىمۇسىز، ئۇيغۇرچە ئاۋاز ئۆيىگە خۇش كەپسىز.",
     ),
     AMIRI(
         displayName = "Amiri 古典",
         subtitle = "传统书法出版体 · 文学字幕典雅",
-        sampleUyghur = "تىل — دىلنىڭ ئاچقۇچى، ئاۋاز — ھېسسىياتنىڭ كۆۋرۈكىدۇر.",
+        sampleUyghur = "تىل — كۆڭۈلنىڭ ئاچقۇچى، ئاۋاز — سۆيگۈنىڭ كۆۋرۈكىدۇر.",
     ),
     SCHEHERAZADE_NEW(
         displayName = "Scheherazade New",
         subtitle = "扩展阿拉伯字母高精度体 · 长文易读",
-        sampleUyghur = "قۇتادغۇ بىلىك ۋە مەدەنىيەت مىراسلىرىنى ئاۋاز بىلەن يەتكۈزەيلى.",
+        sampleUyghur = "قۇتادغۇ بىلىك ۋە ئانا تىل بايلىقلىرىنى ياڭراق ئاۋاز بىلەن يەتكۈزەيلى.",
     ),
 }
 
@@ -127,7 +127,7 @@ object VoiceCatalog {
         StudioVoicePreset(
             id = "charon_documentary",
             displayName = "丝路沉稳男声 · Charon",
-            uyghurTitle = "كەسپىي ئەر ئاۋازى",
+            uyghurTitle = "ئېغىر بېسىق ئەر ئاۋازى",
             geminiVoiceName = "Charon",
             genderLabel = "男声 · 中低音",
             timbreTag = "沉稳播音 / 权威叙述",
@@ -151,7 +151,7 @@ object VoiceCatalog {
         StudioVoicePreset(
             id = "orus_narrator",
             displayName = "喀什质感男声 · Orus",
-            uyghurTitle = "تەمكىن بايانچى",
+            uyghurTitle = "تەمكىن سۆزلىگۈچى",
             geminiVoiceName = "Orus",
             genderLabel = "男声 · 扎实中音",
             timbreTag = "坚定稳重 / 颗粒质感",
@@ -163,7 +163,7 @@ object VoiceCatalog {
         StudioVoicePreset(
             id = "kore_anchor",
             displayName = "明晰新闻女声 · Kore",
-            uyghurTitle = "ئېنىق دىكتور",
+            uyghurTitle = "ئېنىق سۆزلىگۈچى",
             geminiVoiceName = "Kore",
             genderLabel = "女声 · 清亮坚定",
             timbreTag = "吐字干脆 / 现代播报",
@@ -175,7 +175,7 @@ object VoiceCatalog {
         StudioVoicePreset(
             id = "zephyr_bright",
             displayName = "清风轻灵女声 · Zephyr",
-            uyghurTitle = "ساپ يېنىك ئاۋاز",
+            uyghurTitle = "سۈزۈك يېنىك ئاۋاز",
             geminiVoiceName = "Zephyr",
             genderLabel = "女声 · 轻亮高频",
             timbreTag = "清脆明亮 / 亲切自然",
@@ -199,7 +199,7 @@ object VoiceCatalog {
         StudioVoicePreset(
             id = "fenrir_dramatic",
             displayName = "雄浑戏剧男声 · Fenrir",
-            uyghurTitle = "جۇشقۇن دىكتور",
+            uyghurTitle = "جۇشقۇن ئەر ئاۋازى",
             geminiVoiceName = "Fenrir",
             genderLabel = "男声 · 饱满张力",
             timbreTag = "富有感染力 / 情绪饱满",
@@ -211,13 +211,13 @@ object VoiceCatalog {
         StudioVoicePreset(
             id = "sulafat_warm",
             displayName = "古典朗诵女声 · Sulafat",
-            uyghurTitle = "كلاسسىك ئوقۇغۇچى",
+            uyghurTitle = "ياڭراق ئوقۇغۇچى",
             geminiVoiceName = "Sulafat",
             genderLabel = "女声 · 柔润稳重",
             timbreTag = "端庄雅致 / 韵律舒缓",
             defaultWeight = VocalWeight.WARM,
             pitchRangeHz = "170 – 230 Hz",
-            bestFor = "经典文献朗读、医学/人文科普配音",
+            bestFor = "经典文献朗读、人文科普配音",
             openSourceReferenceId = "anadil_lora",
         ),
     )
@@ -240,7 +240,7 @@ object VoiceCatalog {
             sourceUrl = "https://huggingface.co/facebook/mms-tts-uig-script_arabic",
             inferenceHintUrl = "https://router.huggingface.co/hf-inference/models/facebook/mms-tts-uig-script_arabic",
             mappedStudioPresetId = "kore_anchor",
-            sampleTextUg = "ئەسسالامۇ ئەلەيكۇم، بۈگۈنكى ھاۋارايى ناھايىتى ياخشى.",
+            sampleTextUg = "ياخشىمۇسىز، بۈگۈن ھاۋا بەك ئوچۇق ھەم سالقىن ئىكەن.",
         ),
         OpenSourceVoiceModel(
             id = "ixxan_uqs",
@@ -259,7 +259,7 @@ object VoiceCatalog {
             sourceUrl = "https://huggingface.co/ixxan/mms-tts-uig-script_arabic-UQSpeech",
             inferenceHintUrl = "https://router.huggingface.co/hf-inference/models/ixxan/mms-tts-uig-script_arabic-UQSpeech",
             mappedStudioPresetId = "zephyr_bright",
-            sampleTextUg = "بىز بىرلىكتە گۈزەل تىل مەدەنىيىتىنى ئۆگىنەيلى.",
+            sampleTextUg = "ياخشىمۇسىز، بىز بىرلىكتە گۈزەل ئانا تىلىمىزنى ياخشى ئۆگىنەيلى.",
         ),
         OpenSourceVoiceModel(
             id = "anke_qwen3",
@@ -278,7 +278,7 @@ object VoiceCatalog {
             sourceUrl = "https://huggingface.co/anke01/qwen3-tts-uyghur",
             inferenceHintUrl = "https://router.huggingface.co/hf-inference/models/anke01/qwen3-tts-uyghur",
             mappedStudioPresetId = "aoede_story",
-            sampleTextUg = "يىپەك يولى بويىدىكى قەدىمىي شەھەرلەر تارىخىي ھېكايىلەرگە باي.",
+            sampleTextUg = "ياخشىمۇسىز، يىپەك يولى بويىدىكى كوناشەھەرلەر ئۆزگىچە گۈزەللىككە باي.",
         ),
         OpenSourceVoiceModel(
             id = "anadil_lora",
@@ -297,7 +297,7 @@ object VoiceCatalog {
             sourceUrl = "https://huggingface.co/Anadilorg/Anadil_Uyghur_TTS",
             inferenceHintUrl = "https://router.huggingface.co/hf-inference/models/Anadilorg/Anadil_Uyghur_TTS",
             mappedStudioPresetId = "orus_narrator",
-            sampleTextUg = "ھەر بىر ئاۋاز ئۆزىگە خاس مەنىگە ۋە ئىللىقلىققا ئىگە.",
+            sampleTextUg = "ياخشىمۇسىز، ھەر بىر ئاۋاز ئۆزىگە خاس ئىللىقلىققا ۋە كۈچكە ئىگە.",
         ),
         OpenSourceVoiceModel(
             id = "piyazon_uyghur",
@@ -316,7 +316,7 @@ object VoiceCatalog {
             sourceUrl = "https://huggingface.co/spaces/piyazon/Uyghur-TTS-Text-To-Speech",
             inferenceHintUrl = "https://piyazon-uyghur-tts-text-to-speech.hf.space/api/predict",
             mappedStudioPresetId = "charon_documentary",
-            sampleTextUg = "قۇتادغۇ بىلىك ئەسىرىدە ئەقىل ۋە بىلىمنىڭ قىممىتى تەكىتلەنگەن.",
+            sampleTextUg = "ياخشىمۇسىز، بىلىم بىلەن ئىشلەنگەن ھەر بىر ئىش يورۇق نەتىجە بېرىدۇ.",
         ),
     )
 

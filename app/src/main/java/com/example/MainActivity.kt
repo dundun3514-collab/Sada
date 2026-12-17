@@ -46,6 +46,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.configureAppCheck
 import com.example.data.DubbingRecord
 import com.example.ui.DubbingViewModel
+import com.example.ui.ExportAudioBottomSheet
 import com.example.ui.LibraryAndFontsScreen
 import com.example.ui.StudioScreen
 import com.example.ui.VoiceLibraryScreen
@@ -93,6 +94,7 @@ fun SadaDubbingApp(
 
     var currentTab by rememberSaveable { mutableStateOf(AppTab.STUDIO) }
     var pendingExportRecord by remember { mutableStateOf<DubbingRecord?>(null) }
+    var exportSheetRecord by remember { mutableStateOf<DubbingRecord?>(null) }
 
     // Zero-permission SAF document picker for .txt / .srt / .vtt / .ass files
     val importFileLauncher = rememberLauncherForActivityResult(
@@ -114,9 +116,24 @@ fun SadaDubbingApp(
         }
     }
 
-    val startExport: (DubbingRecord) -> Unit = { record ->
+    // Zero-permission SAF SRT subtitle export picker
+    val exportSrtLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/x-subrip")
+    ) { destUri ->
+        if (destUri != null) {
+            viewModel.exportSrtToUri(destUri)
+        }
+    }
+
+    val openExportSheet: (DubbingRecord) -> Unit = { record ->
+        exportSheetRecord = record
+    }
+
+    val startSafWavExport: (DubbingRecord) -> Unit = { record ->
         pendingExportRecord = record
-        val safeTitle = record.title.replace(Regex("""[^\w\u4e00-\u9fa5\u0600-\u06FF_-]"""), "_").ifBlank { "sada_dub" }
+        val safeTitle = record.title
+            .replace(Regex("""[^\w\u4e00-\u9fa5\u0600-\u06FF_-]"""), "_")
+            .ifBlank { "sada_dub" }
         exportWavLauncher.launch("$safeTitle.wav")
     }
 
@@ -126,8 +143,12 @@ fun SadaDubbingApp(
         }
     }
 
-    BackHandler(enabled = currentTab != AppTab.STUDIO) {
-        currentTab = AppTab.STUDIO
+    BackHandler(enabled = exportSheetRecord != null || currentTab != AppTab.STUDIO) {
+        if (exportSheetRecord != null) {
+            exportSheetRecord = null
+        } else {
+            currentTab = AppTab.STUDIO
+        }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -204,16 +225,18 @@ fun SadaDubbingApp(
                         onSelectLanguage = viewModel::selectLanguage,
                         onTransformScript = viewModel::transformScriptWithAi,
                         onSelectPreset = viewModel::selectPreset,
+                        onAuditionPreset = viewModel::auditionStudioPreset,
                         onSelectWeight = viewModel::selectVocalWeight,
                         onSpeedChange = viewModel::updateSpeechSpeed,
                         onPitchChange = viewModel::updatePitchFactor,
                         onSelectEngine = viewModel::selectEngine,
+                        onSaveEndpointConfig = viewModel::saveCustomEndpoint,
                         onOpenVoiceLibrary = { currentTab = AppTab.VOICES },
                         onOpenFontSettings = { currentTab = AppTab.LIBRARY },
                         onGenerateDubbing = viewModel::generateDubbingAudio,
                         onTogglePlay = viewModel::togglePlay,
                         onSeekPlayback = viewModel::seekPlayback,
-                        onExportWav = startExport,
+                        onExportWav = openExportSheet,
                         onShareWav = shareRecord,
                         onDismissBanner = viewModel::dismissBanner,
                         modifier = Modifier.weight(1f),
@@ -221,14 +244,21 @@ fun SadaDubbingApp(
 
                     AppTab.VOICES -> VoiceLibraryScreen(
                         selectedFont = uiState.selectedFont,
+                        selectedEngine = uiState.selectedEngine,
                         activeOpenSourceModelId = uiState.activeOpenSourceModelId,
+                        auditioningKey = uiState.auditioningKey,
+                        playbackState = playbackState,
+                        statusMessage = uiState.statusMessage,
+                        errorMessage = uiState.errorMessage,
                         customEndpointUrl = uiState.customEndpointUrl,
                         customEndpointToken = uiState.customEndpointToken,
+                        onAuditionModel = viewModel::auditionOpenSourceModel,
                         onApplyModelToStudio = { model, useEndpoint ->
                             viewModel.applyOpenSourceModel(model, useEndpoint)
                             currentTab = AppTab.STUDIO
                         },
                         onSaveEndpointConfig = viewModel::saveCustomEndpoint,
+                        onDismissBanner = viewModel::dismissBanner,
                         modifier = Modifier.weight(1f),
                     )
 
@@ -242,13 +272,29 @@ fun SadaDubbingApp(
                             viewModel.loadRecordIntoStudio(record)
                             currentTab = AppTab.STUDIO
                         },
-                        onExportWav = startExport,
+                        onExportWav = openExportSheet,
                         onShareWav = shareRecord,
                         onDeleteRecord = viewModel::deleteRecord,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
+        }
+
+        exportSheetRecord?.let { record ->
+            ExportAudioBottomSheet(
+                record = record,
+                onDismiss = { exportSheetRecord = null },
+                onExportToPhoneMusic = { viewModel.exportWavToDeviceMusic(record) },
+                onExportSaveAsSaf = { startSafWavExport(record) },
+                onExportSrt = {
+                    val safeTitle = record.title
+                        .replace(Regex("""[^\w\u4e00-\u9fa5\u0600-\u06FF_-]"""), "_")
+                        .ifBlank { "sada_subtitles" }
+                    exportSrtLauncher.launch("$safeTitle.srt")
+                },
+                onShareAudio = { shareRecord(record) },
+            )
         }
     }
 }

@@ -18,7 +18,7 @@ class DubbingEngineUnitTest {
         val srt = """
             1
             00:00:01,500 --> 00:00:04,250
-            ئەسسالامۇ ئەلەيكۇم
+            ياخشىمۇسىز
 
             2
             00:00:05,000 --> 00:00:08,000
@@ -29,7 +29,7 @@ class DubbingEngineUnitTest {
         assertEquals(2, parsed.cues.size)
         assertEquals(1_500L, parsed.cues[0].startMs)
         assertEquals(4_250L, parsed.cues[0].endMs)
-        assertEquals("ئەسسالامۇ ئەلەيكۇم", parsed.cues[0].text)
+        assertEquals("ياخشىمۇسىز", parsed.cues[0].text)
         assertEquals(ScriptLanguage.BILINGUAL, SubtitleParser.detectScriptLanguage(parsed.plainText))
     }
 

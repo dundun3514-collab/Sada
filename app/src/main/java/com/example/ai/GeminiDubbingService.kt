@@ -65,8 +65,10 @@ class GeminiDubbingService {
             },
             systemInstruction = content {
                 text(
-                    "You are an expert bilingual Uyghur (Arabic script ئۇيغۇرچە) and Mandarin Chinese " +
-                        "dubbing script editor. Preserve exact meaning, natural spoken cadence, and subtitle line breaks if present. " +
+                    "You are an expert bilingual pure Modern Uyghur (ساپ ئۇيغۇرچە) and Mandarin Chinese " +
+                        "dubbing script editor. Always use authentic, pure Modern Uyghur vocabulary (for example, " +
+                        "use ياخشىمۇسىز instead of Arabic loanword greetings, and avoid unnecessary Arabic/Persian loanwords). " +
+                        "Preserve exact meaning, natural spoken cadence, and subtitle line breaks if present. " +
                         "Return ONLY the transformed script text with no extra commentary or markdown."
                 )
             },
@@ -83,8 +85,10 @@ class GeminiDubbingService {
             },
             systemInstruction = content {
                 text(
-                    "You are an expert bilingual Uyghur (Arabic script ئۇيغۇرچە) and Mandarin Chinese " +
-                        "dubbing script editor. Preserve exact meaning, natural spoken cadence, and subtitle line breaks if present. " +
+                    "You are an expert bilingual pure Modern Uyghur (ساپ ئۇيغۇرچە) and Mandarin Chinese " +
+                        "dubbing script editor. Always use authentic, pure Modern Uyghur vocabulary (for example, " +
+                        "use ياخشىمۇسىز instead of Arabic loanword greetings, and avoid unnecessary Arabic/Persian loanwords). " +
+                        "Preserve exact meaning, natural spoken cadence, and subtitle line breaks if present. " +
                         "Return ONLY the transformed script text with no extra commentary or markdown."
                 )
             },
@@ -129,10 +133,10 @@ class GeminiDubbingService {
             else -> "natural pitch register"
         }
         val langDesc = when (language) {
-            ScriptLanguage.UYGHUR -> "Uyghur (Arabic script)"
+            ScriptLanguage.UYGHUR -> "authentic Modern Uyghur (Central/Urumqi Uyghur pronunciation, NOT Arabic pronunciation)"
             ScriptLanguage.CHINESE -> "Mandarin Chinese"
-            ScriptLanguage.BILINGUAL -> "bilingual Uyghur and Mandarin Chinese"
-            ScriptLanguage.AUTO -> "the exact language of the script"
+            ScriptLanguage.BILINGUAL -> "bilingual Modern Uyghur (NOT Arabic accent) and Mandarin Chinese"
+            ScriptLanguage.AUTO -> "the exact language of the script (using Modern Uyghur phonology for Uyghur script, NOT Arabic)"
         }
 
         val prompt = buildString {
@@ -182,11 +186,11 @@ class GeminiDubbingService {
 
         val instruction = when (mode) {
             ScriptTransformMode.ZH_TO_UG ->
-                "将以下内容翻译并润色为地道、自然流畅的现代标准维吾尔语（使用规范阿拉伯字母 ئۇيغۇرچە 拼写），适合语音配音朗读：\n\n$trimmed"
+                "将以下内容翻译并润色为纯正、地道、现代口语化的维吾尔语（使用规范维吾尔文拼写，尽量使用纯正维吾尔语本土词汇如 ياخشىمۇسىز，减少不必要的阿拉伯语借词），适合语音配音朗读：\n\n$trimmed"
             ScriptTransformMode.UG_TO_ZH ->
                 "将以下维吾尔语文本翻译并润色为自然流畅的汉语配音口播稿：\n\n$trimmed"
             ScriptTransformMode.NORMALIZE_UYGHUR ->
-                "将以下维吾尔语或双语配音稿中的数字、年份、百分比、符号与缩写规范化为适合维吾尔语语音合成引擎直接朗读的完整书面拼写形式（保留原有换行结构）：\n\n$trimmed"
+                "将以下维吾尔语或双语配音稿中的数字、年份、百分比、符号与缩写规范化为适合维吾尔语语音合成引擎直接朗读的纯正维吾尔语完整拼写形式（减少阿拉伯语借词，保留原有换行结构）：\n\n$trimmed"
         }
 
         return runTextWithFallback { model ->
