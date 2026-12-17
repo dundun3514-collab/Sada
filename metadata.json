@@ -1,0 +1,6 @@
+{
+  "name": "Sada配音",
+  "description": "维吾尔语与汉语配音合成工作室：汇聚开源维吾尔语音色库信息，支持文本与SRT/TXT字幕导入、音色音重调节及音频生成导出。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
